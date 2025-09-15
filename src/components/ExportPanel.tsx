@@ -3,10 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { FileDown, FileText, Download, Calendar } from "lucide-react";
+import { FileDown, FileText, Download, Calendar, Code } from "lucide-react";
 import { ThreatModel } from "@/types/threat-model";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from "jspdf";
+import { ThreatDragonConverter } from "@/lib/threatDragonConverter";
 
 interface ExportPanelProps {
   threatModel: ThreatModel;
@@ -108,6 +109,32 @@ export const ExportPanel = ({ threatModel }: ExportPanelProps) => {
       title: "Markdown Export Complete",
       description: "Threat model report downloaded as Markdown file",
     });
+  };
+
+  const exportThreatDragon = () => {
+    try {
+      const tdModel = ThreatDragonConverter.toThreatDragonModel(threatModel);
+      const blob = new Blob([JSON.stringify(tdModel, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${threatModel.name.replace(/\s+/g, '_')}_threat_dragon.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      
+      toast({
+        title: "Threat Dragon Export Complete",
+        description: "Threat model exported in Threat Dragon JSON format",
+      });
+    } catch (error) {
+      toast({
+        title: "Export Failed",
+        description: "Error generating Threat Dragon JSON",
+        variant: "destructive",
+      });
+    }
   };
 
   const exportPDF = async () => {
@@ -248,6 +275,18 @@ export const ExportPanel = ({ threatModel }: ExportPanelProps) => {
                   {isExporting ? "Generating PDF..." : "PDF Report"}
                 </div>
                 <div className="text-xs text-muted-foreground">Professional format for stakeholders</div>
+              </div>
+            </Button>
+
+            <Button 
+              onClick={exportThreatDragon}
+              variant="outline"
+              className="w-full justify-start gap-3"
+            >
+              <Code className="w-4 h-4" />
+              <div className="text-left">
+                <div className="font-medium">Threat Dragon JSON</div>
+                <div className="text-xs text-muted-foreground">Compatible with Threat Dragon tool</div>
               </div>
             </Button>
           </div>

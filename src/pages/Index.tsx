@@ -93,11 +93,22 @@ const Index = () => {
     }));
   };
 
+  const handleImport = (importedModel: ThreatModel) => {
+    setCurrentModel(importedModel);
+    setSelectedThreat(null);
+    setActivePanel("threats");
+    toast({
+      title: "Model Imported",
+      description: `Successfully imported "${importedModel.name}"`,
+    });
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <Header 
         modelName={currentModel.name}
         onModelNameChange={(name) => setCurrentModel(prev => ({ ...prev, name }))}
+        onImport={handleImport}
       />
       
       <div className="flex h-[calc(100vh-4rem)]">

@@ -2,13 +2,16 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Shield, Edit3, Save } from "lucide-react";
+import { ImportDialog } from "@/components/ImportDialog";
+import { ThreatModel } from "@/types/threat-model";
 
 interface HeaderProps {
   modelName: string;
   onModelNameChange: (name: string) => void;
+  onImport: (model: ThreatModel) => void;
 }
 
-export const Header = ({ modelName, onModelNameChange }: HeaderProps) => {
+export const Header = ({ modelName, onModelNameChange, onImport }: HeaderProps) => {
   const [isEditing, setIsEditing] = useState(false);
   const [tempName, setTempName] = useState(modelName);
 
@@ -69,6 +72,10 @@ export const Header = ({ modelName, onModelNameChange }: HeaderProps) => {
       <div className="flex items-center gap-2">
         <div className="text-sm text-muted-foreground">
           Professional Threat Modeling Tool
+        </div>
+        
+        <div className="flex items-center gap-3">
+          <ImportDialog onImport={onImport} />
         </div>
       </div>
     </header>

@@ -47,16 +47,33 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
-        sidebar: {
-          DEFAULT: "hsl(var(--sidebar-background))",
-          foreground: "hsl(var(--sidebar-foreground))",
-          primary: "hsl(var(--sidebar-primary))",
-          "primary-foreground": "hsl(var(--sidebar-primary-foreground))",
-          accent: "hsl(var(--sidebar-accent))",
-          "accent-foreground": "hsl(var(--sidebar-accent-foreground))",
-          border: "hsl(var(--sidebar-border))",
-          ring: "hsl(var(--sidebar-ring))",
+        // Threat-specific colors
+        threat: {
+          high: "hsl(var(--threat-high))",
+          medium: "hsl(var(--threat-medium))",
+          low: "hsl(var(--threat-low))",
+          info: "hsl(var(--threat-info))",
         },
+        // Node colors for diagram
+        node: {
+          process: "hsl(var(--node-process))",
+          datastore: "hsl(var(--node-datastore))",
+          external: "hsl(var(--node-external))",
+          boundary: "hsl(var(--node-trust-boundary))",
+        },
+      },
+      backgroundImage: {
+        'gradient-primary': 'var(--gradient-primary)',
+        'gradient-threat': 'var(--gradient-threat)',
+        'gradient-card': 'var(--gradient-card)',
+      },
+      boxShadow: {
+        'cyber': 'var(--shadow-cyber)',
+        'threat': 'var(--shadow-threat)',
+        'elegant': 'var(--shadow-elegant)',
+      },
+      transitionTimingFunction: {
+        'cyber': 'var(--transition-cyber)',
       },
       borderRadius: {
         lg: "var(--radius)",

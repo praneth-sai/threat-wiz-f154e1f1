@@ -4,15 +4,18 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AlertTriangle, Info, Zap } from "lucide-react";
 import { ThreatSuggestion } from "@/types/threat-model";
+import { AddThreatDialog } from "@/components/AddThreatDialog";
 import { cn } from "@/lib/utils";
 
 interface ThreatAnalysisPanelProps {
   threats: ThreatSuggestion[];
   onThreatSelect: (threat: ThreatSuggestion) => void;
   selectedThreat: ThreatSuggestion | null;
+  onAddThreat: (threat: ThreatSuggestion) => void;
+  availableNodes: Array<{ id: string; label: string }>;
 }
 
-export const ThreatAnalysisPanel = ({ threats, onThreatSelect, selectedThreat }: ThreatAnalysisPanelProps) => {
+export const ThreatAnalysisPanel = ({ threats, onThreatSelect, selectedThreat, onAddThreat, availableNodes }: ThreatAnalysisPanelProps) => {
   const getSeverityColor = (severity: string) => {
     switch (severity) {
       case "Critical": return "bg-threat-high text-white";
@@ -38,13 +41,21 @@ export const ThreatAnalysisPanel = ({ threats, onThreatSelect, selectedThreat }:
   return (
     <div className="h-full flex flex-col">
       <div className="p-4 border-b border-border">
-        <div className="flex items-center gap-2">
-          <AlertTriangle className="w-5 h-5 text-threat-high" />
-          <h2 className="text-lg font-semibold">Threat Analysis</h2>
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-threat-high" />
+              <h2 className="text-lg font-semibold">Threat Analysis</h2>
+            </div>
+            <p className="text-sm text-muted-foreground mt-1">
+              STRIDE-based security threat identification
+            </p>
+          </div>
+          <AddThreatDialog 
+            onAddThreat={onAddThreat}
+            availableNodes={availableNodes}
+          />
         </div>
-        <p className="text-sm text-muted-foreground mt-1">
-          STRIDE-based security threat identification
-        </p>
       </div>
 
       <ScrollArea className="flex-1">

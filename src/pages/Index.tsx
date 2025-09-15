@@ -32,6 +32,14 @@ const Index = () => {
     }));
   };
 
+  const handleAddThreat = (threat: ThreatSuggestion) => {
+    setCurrentModel(prev => ({
+      ...prev,
+      threats: [...prev.threats, threat],
+      updatedAt: new Date()
+    }));
+  };
+
   const handleGenerateThreats = async () => {
     toast({
       title: "Analyzing Diagram",
@@ -116,6 +124,8 @@ const Index = () => {
                 threats={currentModel.threats}
                 onThreatSelect={setSelectedThreat}
                 selectedThreat={selectedThreat}
+                onAddThreat={handleAddThreat}
+                availableNodes={currentModel.nodes.map(n => ({ id: n.id, label: n.data.label }))}
               />
             )}
             

@@ -3,36 +3,144 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { FileDown, FileText, Download, Calendar, Code } from "lucide-react";
+import { FileDown, FileText, Download, Calendar, Code, Settings } from "lucide-react";
 import { ThreatModel } from "@/types/threat-model";
 import { useToast } from "@/hooks/use-toast";
 import jsPDF from "jspdf";
 import { ThreatDragonConverter } from "@/lib/threatDragonConverter";
+import { ProjectDetailsDialog } from "@/components/ProjectDetailsDialog";
 
 interface ExportPanelProps {
   threatModel: ThreatModel;
+  onUpdateThreatModel: (updates: Partial<ThreatModel>) => void;
 }
 
-export const ExportPanel = ({ threatModel }: ExportPanelProps) => {
+export const ExportPanel = ({ threatModel, onUpdateThreatModel }: ExportPanelProps) => {
   const { toast } = useToast();
   const [isExporting, setIsExporting] = useState(false);
+  const [projectDetailsOpen, setProjectDetailsOpen] = useState(false);
 
   const generateMarkdownReport = () => {
-    const { name, nodes, threats, riskAssessments, createdAt, updatedAt } = threatModel;
+    const { 
+      name, 
+      nodes, 
+      edges, 
+      threats, 
+      riskAssessments, 
+      createdAt, 
+      updatedAt, 
+      projectDetails,
+      stakeholders,
+      complianceRequirements,
+      businessContext 
+    } = threatModel;
     
     let markdown = `# Threat Model Report: ${name}\n\n`;
     markdown += `**Generated:** ${new Date().toLocaleString()}\n`;
     markdown += `**Created:** ${createdAt.toLocaleString()}\n`;
     markdown += `**Last Updated:** ${updatedAt.toLocaleString()}\n\n`;
     
+    // Executive Summary
     markdown += `## Executive Summary\n\n`;
-    markdown += `This threat model identifies ${threats.length} potential security threats across ${nodes.length} system components.\n\n`;
+    markdown += `This threat model identifies ${threats.length} potential security threats across ${nodes.length} system components with ${edges.length} data flows.\n\n`;
+    
+    const highRiskThreats = threats.filter(t => t.severity === "High" || t.severity === "Critical").length;
+    if (highRiskThreats > 0) {
+      markdown += `⚠️ **${highRiskThreats} high-risk threats** require immediate attention.\n\n`;
+    }
+
+    // Project Context
+    if (projectDetails) {
+      markdown += `## Project Context\n\n`;
+      
+      if (projectDetails.userStory) {
+        markdown += `### User Story\n${projectDetails.userStory}\n\n`;
+      }
+      
+      if (projectDetails.architectureOverview) {
+        markdown += `### Architecture Overview\n${projectDetails.architectureOverview}\n\n`;
+      }
+      
+      if (projectDetails.scope) {
+        markdown += `### Assessment Scope\n${projectDetails.scope}\n\n`;
+      }
+      
+      if (projectDetails.objectives && projectDetails.objectives.length > 0) {
+        markdown += `### Security Objectives\n`;
+        projectDetails.objectives.forEach(obj => {
+          markdown += `- ${obj}\n`;
+        });
+        markdown += `\n`;
+      }
+      
+      if (projectDetails.jiraLink || projectDetails.confluenceLink) {
+        markdown += `### References\n`;
+        if (projectDetails.jiraLink) markdown += `- **JIRA:** ${projectDetails.jiraLink}\n`;
+        if (projectDetails.confluenceLink) markdown += `- **Confluence:** ${projectDetails.confluenceLink}\n`;
+        markdown += `\n`;
+      }
+    }
+
+    // Stakeholders
+    if (stakeholders && stakeholders.length > 0) {
+      markdown += `## Stakeholders\n\n`;
+      stakeholders.forEach(stakeholder => {
+        markdown += `- **${stakeholder.name}** (${stakeholder.role})`;
+        if (stakeholder.email) markdown += ` - ${stakeholder.email}`;
+        if (stakeholder.department) markdown += ` - ${stakeholder.department}`;
+        markdown += `\n`;
+      });
+      markdown += `\n`;
+    }
+
+    // Business Context
+    if (businessContext) {
+      markdown += `## Business Context\n\n`;
+      
+      if (businessContext.businessImpact) {
+        markdown += `### Business Impact\n${businessContext.businessImpact}\n\n`;
+      }
+      
+      if (businessContext.criticalAssets && businessContext.criticalAssets.length > 0) {
+        markdown += `### Critical Assets\n`;
+        businessContext.criticalAssets.forEach(asset => {
+          markdown += `- ${asset}\n`;
+        });
+        markdown += `\n`;
+      }
+    }
+
+    // Compliance Requirements
+    if (complianceRequirements && complianceRequirements.length > 0) {
+      markdown += `## Compliance Requirements\n\n`;
+      complianceRequirements.forEach(compliance => {
+        markdown += `- **${compliance.standard}** - ${compliance.applicable ? 'Applicable' : 'Not Applicable'}`;
+        if (compliance.notes) markdown += ` - ${compliance.notes}`;
+        markdown += `\n`;
+      });
+      markdown += `\n`;
+    }
     
     markdown += `## System Architecture\n\n`;
-    markdown += `### Components\n\n`;
+    
+    markdown += `### Components (${nodes.length})\n\n`;
     nodes.forEach(node => {
       markdown += `- **${node.data.label}** (${node.type}): ${node.data.description || 'No description'}\n`;
     });
+    
+    if (edges.length > 0) {
+      markdown += `\n### Data Flows (${edges.length})\n\n`;
+      edges.forEach(edge => {
+        const sourceNode = nodes.find(n => n.id === edge.source)?.data.label || edge.source;
+        const targetNode = nodes.find(n => n.id === edge.target)?.data.label || edge.target;
+        markdown += `- **${edge.data?.label || 'Data Flow'}**: ${sourceNode} → ${targetNode}`;
+        if (edge.data?.protocol) markdown += ` (${edge.data.protocol})`;
+        if (edge.data?.encrypted === false) markdown += ` ⚠️ Unencrypted`;
+        if (edge.data?.inScope === false) markdown += ` [Out of Scope]`;
+        markdown += `\n`;
+        if (edge.data?.description) markdown += `  - ${edge.data.description}\n`;
+      });
+    }
     
     markdown += `\n## Threat Analysis\n\n`;
     if (threats.length === 0) {
@@ -142,50 +250,157 @@ export const ExportPanel = ({ threatModel }: ExportPanelProps) => {
     
     try {
       const pdf = new jsPDF();
-      const markdown = generateMarkdownReport();
-      
-      // Simple PDF generation - in a real app, you'd want better formatting
-      const lines = markdown.split('\n');
-      let yPosition = 20;
-      const lineHeight = 6;
+      const pageWidth = pdf.internal.pageSize.width;
       const pageHeight = pdf.internal.pageSize.height;
+      let yPosition = 30;
+      const margin = 20;
+      const maxWidth = pageWidth - 2 * margin;
+      
+      // Cover Page
+      pdf.setFontSize(24);
+      pdf.setFont("helvetica", "bold");
+      pdf.text("THREAT MODEL REPORT", pageWidth / 2, 80, { align: 'center' });
+      
+      pdf.setFontSize(18);
+      pdf.setFont("helvetica", "normal");
+      pdf.text(threatModel.name, pageWidth / 2, 100, { align: 'center' });
+      
+      pdf.setFontSize(12);
+      pdf.text(`Generated: ${new Date().toLocaleDateString()}`, pageWidth / 2, 120, { align: 'center' });
+      
+      // Add classification stamp
+      pdf.setFontSize(10);
+      pdf.setTextColor(255, 0, 0);
+      pdf.text("CONFIDENTIAL", pageWidth / 2, 250, { align: 'center' });
+      pdf.setTextColor(0, 0, 0);
+      
+      // Executive Summary Page
+      pdf.addPage();
+      yPosition = 30;
       
       pdf.setFontSize(16);
-      pdf.text(`Threat Model Report: ${threatModel.name}`, 20, yPosition);
-      yPosition += lineHeight * 2;
+      pdf.setFont("helvetica", "bold");
+      pdf.text("Executive Summary", margin, yPosition);
+      yPosition += 20;
+      
+      pdf.setFontSize(11);
+      pdf.setFont("helvetica", "normal");
+      
+      const execSummary = [
+        `This threat model assessment identifies ${threatModel.threats.length} potential security threats`,
+        `across ${threatModel.nodes.length} system components and ${threatModel.edges.length} data flows.`,
+        "",
+        `Risk Distribution:`,
+        `• High/Critical: ${threatModel.threats.filter(t => t.severity === "High" || t.severity === "Critical").length} threats`,
+        `• Medium: ${threatModel.threats.filter(t => t.severity === "Medium").length} threats`,
+        `• Low: ${threatModel.threats.filter(t => t.severity === "Low").length} threats`,
+        "",
+        `Assessment completed: ${threatModel.updatedAt.toLocaleDateString()}`,
+      ];
+      
+      execSummary.forEach(line => {
+        if (yPosition > pageHeight - 30) {
+          pdf.addPage();
+          yPosition = 30;
+        }
+        pdf.text(line, margin, yPosition);
+        yPosition += 15;
+      });
+      
+      // System Architecture
+      pdf.addPage();
+      yPosition = 30;
+      
+      pdf.setFontSize(16);
+      pdf.setFont("helvetica", "bold");
+      pdf.text("System Architecture", margin, yPosition);
+      yPosition += 20;
+      
+      pdf.setFontSize(12);
+      pdf.setFont("helvetica", "bold");
+      pdf.text(`Components (${threatModel.nodes.length})`, margin, yPosition);
+      yPosition += 15;
       
       pdf.setFontSize(10);
-      lines.forEach(line => {
-        if (yPosition > pageHeight - 20) {
+      pdf.setFont("helvetica", "normal");
+      
+      threatModel.nodes.forEach(node => {
+        if (yPosition > pageHeight - 30) {
           pdf.addPage();
-          yPosition = 20;
+          yPosition = 30;
         }
-        
-        // Simple text wrapping and formatting
-        if (line.startsWith('# ')) {
-          pdf.setFontSize(14);
-          pdf.text(line.substring(2), 20, yPosition);
-          pdf.setFontSize(10);
-        } else if (line.startsWith('## ')) {
-          pdf.setFontSize(12);
-          pdf.text(line.substring(3), 20, yPosition);
-          pdf.setFontSize(10);
-        } else if (line.startsWith('### ')) {
-          pdf.setFontSize(11);
-          pdf.text(line.substring(4), 20, yPosition);
-          pdf.setFontSize(10);
-        } else {
-          pdf.text(line, 20, yPosition);
+        pdf.text(`• ${node.data.label} (${node.type})`, margin + 5, yPosition);
+        yPosition += 12;
+        if (node.data.description) {
+          pdf.text(`  ${node.data.description}`, margin + 10, yPosition);
+          yPosition += 12;
         }
-        
-        yPosition += lineHeight;
       });
+      
+      // Threat Analysis
+      pdf.addPage();
+      yPosition = 30;
+      
+      pdf.setFontSize(16);
+      pdf.setFont("helvetica", "bold");
+      pdf.text("Threat Analysis", margin, yPosition);
+      yPosition += 20;
+      
+      threatModel.threats.forEach((threat, index) => {
+        if (yPosition > pageHeight - 80) {
+          pdf.addPage();
+          yPosition = 30;
+        }
+        
+        pdf.setFontSize(12);
+        pdf.setFont("helvetica", "bold");
+        pdf.text(`${index + 1}. ${threat.title}`, margin, yPosition);
+        yPosition += 15;
+        
+        pdf.setFontSize(10);
+        pdf.setFont("helvetica", "normal");
+        
+        pdf.text(`STRIDE: ${threat.stride}`, margin + 5, yPosition);
+        pdf.text(`Severity: ${threat.severity}`, margin + 100, yPosition);
+        yPosition += 12;
+        
+        const descLines = pdf.splitTextToSize(threat.description, maxWidth - 10);
+        descLines.forEach((line: string) => {
+          pdf.text(line, margin + 5, yPosition);
+          yPosition += 10;
+        });
+        
+        yPosition += 5;
+        
+        if (threat.mitigations.length > 0) {
+          pdf.text("Mitigations:", margin + 5, yPosition);
+          yPosition += 10;
+          threat.mitigations.forEach(mitigation => {
+            const mitLines = pdf.splitTextToSize(`• ${mitigation}`, maxWidth - 15);
+            mitLines.forEach((line: string) => {
+              pdf.text(line, margin + 10, yPosition);
+              yPosition += 10;
+            });
+          });
+        }
+        
+        yPosition += 10;
+      });
+      
+      // Footer on all pages
+      const totalPages = pdf.internal.pages.length - 1;
+      for (let i = 1; i <= totalPages; i++) {
+        pdf.setPage(i);
+        pdf.setFontSize(8);
+        pdf.text(`Page ${i} of ${totalPages}`, pageWidth - 30, pageHeight - 10);
+        pdf.text("Confidential - Threat Model Report", margin, pageHeight - 10);
+      }
       
       pdf.save(`${threatModel.name.replace(/\s+/g, '_')}_threat_model.pdf`);
       
       toast({
-        title: "PDF Export Complete",
-        description: "Threat model report downloaded as PDF file",
+        title: "Professional PDF Generated",
+        description: "Comprehensive threat model report downloaded",
       });
     } catch (error) {
       toast({
@@ -208,13 +423,26 @@ export const ExportPanel = ({ threatModel }: ExportPanelProps) => {
   return (
     <div className="h-full flex flex-col">
       <div className="p-4 border-b border-border">
-        <div className="flex items-center gap-2">
-          <FileDown className="w-5 h-5 text-accent" />
-          <h2 className="text-lg font-semibold">Export Report</h2>
+        <div className="flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <FileDown className="w-5 h-5 text-accent" />
+              <h2 className="text-lg font-semibold">Export Report</h2>
+            </div>
+            <p className="text-sm text-muted-foreground mt-1">
+              Generate comprehensive threat model documentation
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setProjectDetailsOpen(true)}
+            className="gap-2"
+          >
+            <Settings className="w-4 h-4" />
+            Project Details
+          </Button>
         </div>
-        <p className="text-sm text-muted-foreground mt-1">
-          Generate comprehensive threat model documentation
-        </p>
       </div>
 
       <ScrollArea className="flex-1">
@@ -345,6 +573,25 @@ export const ExportPanel = ({ threatModel }: ExportPanelProps) => {
           )}
         </div>
       </ScrollArea>
+
+      <ProjectDetailsDialog
+        open={projectDetailsOpen}
+        onOpenChange={setProjectDetailsOpen}
+        projectDetails={threatModel.projectDetails}
+        stakeholders={threatModel.stakeholders}
+        complianceRequirements={threatModel.complianceRequirements}
+        businessContext={threatModel.businessContext}
+        onSave={(data) => {
+          onUpdateThreatModel({
+            ...data,
+            updatedAt: new Date(),
+          });
+          toast({
+            title: "Project Details Updated",
+            description: "Project information has been saved successfully",
+          });
+        }}
+      />
     </div>
   );
 };

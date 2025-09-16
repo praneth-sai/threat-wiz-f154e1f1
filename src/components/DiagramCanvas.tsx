@@ -11,17 +11,20 @@ import {
   Edge,
   Node,
   NodeTypes,
+  EdgeTypes,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Zap, Plus } from "lucide-react";
-import { DiagramNode } from "@/types/threat-model";
+import { DiagramNode, DiagramEdge } from "@/types/threat-model";
 import { ProcessNode } from "./nodes/ProcessNode";
 import { DataStoreNode } from "./nodes/DataStoreNode";
 import { ExternalEntityNode } from "./nodes/ExternalEntityNode";
 import { TrustBoundaryNode } from "./nodes/TrustBoundaryNode";
 import { NodeToolbar } from "./NodeToolbar";
+import CustomDataFlowEdge from "./edges/CustomDataFlowEdge";
+import { EdgePropertiesDialog } from "./EdgePropertiesDialog";
 
 const nodeTypes: NodeTypes = {
   process: ProcessNode,
@@ -30,21 +33,64 @@ const nodeTypes: NodeTypes = {
   "trust-boundary": TrustBoundaryNode,
 };
 
+const edgeTypes: EdgeTypes = {
+  custom: CustomDataFlowEdge,
+};
+
 interface DiagramCanvasProps {
   nodes: DiagramNode[];
-  edges: any[];
+  edges: DiagramEdge[];
   onNodesChange: (nodes: DiagramNode[]) => void;
+  onEdgesChange: (edges: DiagramEdge[]) => void;
   onGenerateThreats: () => void;
+  selectedNodeId?: string;
+  onNodeSelect: (nodeId: string | null) => void;
 }
 
-export const DiagramCanvas = ({ nodes, edges, onNodesChange, onGenerateThreats }: DiagramCanvasProps) => {
+export const DiagramCanvas = ({ 
+  nodes, 
+  edges, 
+  onNodesChange, 
+  onEdgesChange, 
+  onGenerateThreats, 
+  selectedNodeId,
+  onNodeSelect 
+}: DiagramCanvasProps) => {
   const [reactFlowNodes, setReactFlowNodes, onNodesChange_] = useNodesState([]);
-  const [reactFlowEdges, setReactFlowEdges, onEdgesChange] = useEdgesState([]);
+  const [reactFlowEdges, setReactFlowEdges, onEdgesChange_] = useEdgesState([]);
   const [nodeIdCounter, setNodeIdCounter] = useState(1);
+  const [edgeIdCounter, setEdgeIdCounter] = useState(1);
+  const [edgePropertiesDialog, setEdgePropertiesDialog] = useState<{
+    open: boolean;
+    edge: DiagramEdge | null;
+  }>({ open: false, edge: null });
 
   const onConnect = useCallback(
-    (params: Connection) => setReactFlowEdges((eds) => addEdge(params, eds)),
-    [setReactFlowEdges]
+    (params: Connection) => {
+      const newEdge: Edge = {
+        ...params,
+        id: `edge-${edgeIdCounter}`,
+        type: 'custom',
+        data: {
+          label: 'Data Flow',
+          protocol: 'HTTPS',
+          encrypted: true,
+          inScope: true,
+        },
+      };
+      setReactFlowEdges((eds) => [...eds, newEdge]);
+      setEdgeIdCounter(prev => prev + 1);
+      
+      // Convert to DiagramEdge and update parent
+      const diagramEdge: DiagramEdge = {
+        id: newEdge.id,
+        source: newEdge.source!,
+        target: newEdge.target!,
+        data: newEdge.data,
+      };
+      onEdgesChange([...edges, diagramEdge]);
+    },
+    [setReactFlowEdges, edgeIdCounter, edges, onEdgesChange]
   );
 
   const addNode = (type: DiagramNode["type"]) => {
@@ -74,6 +120,49 @@ export const DiagramCanvas = ({ nodes, edges, onNodesChange, onGenerateThreats }
     onNodesChange(updatedNodes);
   }, [onNodesChange_, reactFlowNodes, onNodesChange]);
 
+  const handleEdgesChange = useCallback((changes: any) => {
+    onEdgesChange_(changes);
+    // Convert React Flow edges to our DiagramEdge format
+    const updatedEdges: DiagramEdge[] = reactFlowEdges.map(edge => ({
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      data: edge.data
+    }));
+    onEdgesChange(updatedEdges);
+  }, [onEdgesChange_, reactFlowEdges, onEdgesChange]);
+
+  const handleNodeClick = useCallback((event: React.MouseEvent, node: Node) => {
+    onNodeSelect(node.id === selectedNodeId ? null : node.id);
+  }, [selectedNodeId, onNodeSelect]);
+
+  const handleEdgeDoubleClick = useCallback((event: React.MouseEvent, edge: Edge) => {
+    const diagramEdge: DiagramEdge = {
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      data: edge.data
+    };
+    setEdgePropertiesDialog({ open: true, edge: diagramEdge });
+  }, []);
+
+  const handleEdgePropertiesSave = useCallback((updatedEdge: DiagramEdge) => {
+    // Update ReactFlow edges
+    setReactFlowEdges(edges => 
+      edges.map(edge => 
+        edge.id === updatedEdge.id 
+          ? { ...edge, data: updatedEdge.data }
+          : edge
+      )
+    );
+    
+    // Update parent edges
+    const updatedEdges = edges.map(edge =>
+      edge.id === updatedEdge.id ? updatedEdge : edge
+    );
+    onEdgesChange(updatedEdges);
+  }, [edges, onEdgesChange, setReactFlowEdges]);
+
   return (
     <div className="h-full bg-background relative">
       <div className="absolute top-4 left-4 z-10">
@@ -94,12 +183,18 @@ export const DiagramCanvas = ({ nodes, edges, onNodesChange, onGenerateThreats }
       </div>
 
       <ReactFlow
-        nodes={reactFlowNodes}
+        nodes={reactFlowNodes.map(node => ({
+          ...node,
+          selected: node.id === selectedNodeId
+        }))}
         edges={reactFlowEdges}
         onNodesChange={handleNodesChange}
-        onEdgesChange={onEdgesChange}
+        onEdgesChange={handleEdgesChange}
         onConnect={onConnect}
+        onNodeClick={handleNodeClick}
+        onEdgeDoubleClick={handleEdgeDoubleClick}
         nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
         className="bg-background"
         fitView
       >

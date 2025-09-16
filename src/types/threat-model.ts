@@ -14,7 +14,43 @@ export interface DiagramEdge {
   target: string;
   data?: {
     label?: string;
+    apiEndpoint?: string;
+    protocol?: string;
+    encrypted?: boolean;
+    inScope?: boolean;
+    description?: string;
+    dataClassification?: 'Public' | 'Internal' | 'Confidential' | 'Restricted';
   };
+}
+
+export interface ProjectDetails {
+  userStory?: string;
+  architectureOverview?: string;
+  scope?: string;
+  objectives?: string[];
+  assumptions?: string[];
+  jiraLink?: string;
+  confluenceLink?: string;
+  externalReferences?: string[];
+}
+
+export interface Stakeholder {
+  name: string;
+  role: string;
+  email?: string;
+  department?: string;
+}
+
+export interface ComplianceRequirement {
+  standard: string;
+  applicable: boolean;
+  notes?: string;
+}
+
+export interface BusinessContext {
+  businessImpact?: string;
+  criticalAssets?: string[];
+  dataClassification?: string;
 }
 
 export type StrideCategory = "Spoofing" | "Tampering" | "Repudiation" | "Information Disclosure" | "Denial of Service" | "Elevation of Privilege";
@@ -58,4 +94,9 @@ export interface ThreatModel {
   riskAssessments: RiskAssessment[];
   createdAt: Date;
   updatedAt: Date;
+  projectDetails?: ProjectDetails;
+  stakeholders?: Stakeholder[];
+  methodology?: string;
+  complianceRequirements?: ComplianceRequirement[];
+  businessContext?: BusinessContext;
 }

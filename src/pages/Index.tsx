@@ -6,7 +6,7 @@ import { ExportPanel } from "@/components/ExportPanel";
 import { Header } from "@/components/Header";
 import { Sidebar } from "@/components/Sidebar";
 import { useToast } from "@/hooks/use-toast";
-import { ThreatModel, DiagramNode, ThreatSuggestion, RiskAssessment } from "@/types/threat-model";
+import { ThreatModel, DiagramNode, DiagramEdge, ThreatSuggestion, RiskAssessment } from "@/types/threat-model";
 
 const Index = () => {
   const { toast } = useToast();
@@ -23,11 +23,20 @@ const Index = () => {
   
   const [activePanel, setActivePanel] = useState<"threats" | "risk" | "export">("threats");
   const [selectedThreat, setSelectedThreat] = useState<ThreatSuggestion | null>(null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
   const handleNodesChange = (nodes: DiagramNode[]) => {
     setCurrentModel(prev => ({
       ...prev,
       nodes,
+      updatedAt: new Date()
+    }));
+  };
+
+  const handleEdgesChange = (edges: DiagramEdge[]) => {
+    setCurrentModel(prev => ({
+      ...prev,
+      edges,
       updatedAt: new Date()
     }));
   };
@@ -125,7 +134,10 @@ const Index = () => {
               nodes={currentModel.nodes}
               edges={currentModel.edges}
               onNodesChange={handleNodesChange}
+              onEdgesChange={handleEdgesChange}
               onGenerateThreats={handleGenerateThreats}
+              selectedNodeId={selectedNodeId}
+              onNodeSelect={setSelectedNodeId}
             />
           </div>
           
@@ -137,6 +149,7 @@ const Index = () => {
                 selectedThreat={selectedThreat}
                 onAddThreat={handleAddThreat}
                 availableNodes={currentModel.nodes.map(n => ({ id: n.id, label: n.data.label }))}
+                selectedNodeId={selectedNodeId}
               />
             )}
             
@@ -151,6 +164,9 @@ const Index = () => {
             {activePanel === "export" && (
               <ExportPanel
                 threatModel={currentModel}
+                onUpdateThreatModel={(updates) => 
+                  setCurrentModel(prev => ({ ...prev, ...updates }))
+                }
               />
             )}
           </aside>

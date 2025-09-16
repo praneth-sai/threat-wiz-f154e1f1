@@ -76,7 +76,11 @@ export class ThreatDragonConverter {
         source: el.source!,
         target: el.target!,
         data: {
-          label: el.name
+          label: el.name,
+          protocol: el.protocol || 'HTTPS',
+          encrypted: el.protocol?.toLowerCase().includes('https') ?? true,
+          inScope: true,
+          description: el.description,
         }
       }));
   }
@@ -110,11 +114,18 @@ export class ThreatDragonConverter {
       id: edge.id,
       type: 'tm.Flow' as const,
       name: edge.data?.label || 'Data Flow',
+      description: edge.data?.description,
       x: 0,
       y: 0,
       source: edge.source,
       target: edge.target,
-      protocol: 'HTTPS'
+      protocol: edge.data?.protocol || 'HTTPS',
+      attributes: {
+        encrypted: edge.data?.encrypted ?? true,
+        inScope: edge.data?.inScope ?? true,
+        dataClassification: edge.data?.dataClassification,
+        apiEndpoint: edge.data?.apiEndpoint,
+      }
     }));
 
     return [...nodeElements, ...flowElements];

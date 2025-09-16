@@ -2,10 +2,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { AlertTriangle, Info, Zap } from "lucide-react";
+import { AlertTriangle, Info, Zap, Filter, Target } from "lucide-react";
 import { ThreatSuggestion } from "@/types/threat-model";
 import { AddThreatDialog } from "@/components/AddThreatDialog";
 import { cn } from "@/lib/utils";
+import { useState } from "react";
 
 interface ThreatAnalysisPanelProps {
   threats: ThreatSuggestion[];
@@ -13,9 +14,10 @@ interface ThreatAnalysisPanelProps {
   selectedThreat: ThreatSuggestion | null;
   onAddThreat: (threat: ThreatSuggestion) => void;
   availableNodes: Array<{ id: string; label: string }>;
+  selectedNodeId?: string | null;
 }
 
-export const ThreatAnalysisPanel = ({ threats, onThreatSelect, selectedThreat, onAddThreat, availableNodes }: ThreatAnalysisPanelProps) => {
+export const ThreatAnalysisPanel = ({ threats, onThreatSelect, selectedThreat, onAddThreat, availableNodes, selectedNodeId }: ThreatAnalysisPanelProps) => {
   const getSeverityColor = (severity: string) => {
     switch (severity) {
       case "Critical": return "bg-threat-high text-white";
@@ -38,6 +40,17 @@ export const ThreatAnalysisPanel = ({ threats, onThreatSelect, selectedThreat, o
     return colors[stride] || "bg-secondary";
   };
 
+  const [showAllThreats, setShowAllThreats] = useState(true);
+  
+  // Filter threats based on selected node
+  const filteredThreats = showAllThreats || !selectedNodeId 
+    ? threats 
+    : threats.filter(threat => 
+        threat.affectedNodes.includes(selectedNodeId) || threat.affectedNodes.length === 0
+      );
+
+  const selectedNode = availableNodes.find(node => node.id === selectedNodeId);
+
   return (
     <div className="h-full flex flex-col">
       <div className="p-4 border-b border-border">
@@ -56,19 +69,55 @@ export const ThreatAnalysisPanel = ({ threats, onThreatSelect, selectedThreat, o
             availableNodes={availableNodes}
           />
         </div>
+        
+        {/* Filter Controls */}
+        {selectedNodeId && (
+          <div className="mt-3 p-3 bg-muted/30 rounded-lg">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Target className="w-4 h-4 text-primary" />
+                <span className="text-sm font-medium">Selected: {selectedNode?.label}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant={showAllThreats ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setShowAllThreats(true)}
+                  className="text-xs"
+                >
+                  All Threats
+                </Button>
+                <Button
+                  variant={!showAllThreats ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setShowAllThreats(false)}
+                  className="text-xs"
+                >
+                  <Filter className="w-3 h-3 mr-1" />
+                  Component Only
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       <ScrollArea className="flex-1">
         <div className="p-4 space-y-4">
-          {threats.length === 0 ? (
+          {filteredThreats.length === 0 ? (
             <div className="text-center py-8">
               <Zap className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
               <p className="text-muted-foreground">
-                No threats identified yet. Add components to your diagram and click "Analyze Threats" to begin.
+                {threats.length === 0 
+                  ? "No threats identified yet. Add components to your diagram and click \"Analyze Threats\" to begin."
+                  : selectedNodeId && !showAllThreats 
+                    ? `No threats found for ${selectedNode?.label}. Select "All Threats" to see all identified threats.`
+                    : "No threats match the current filter."
+                }
               </p>
             </div>
           ) : (
-            threats.map((threat) => (
+            filteredThreats.map((threat) => (
               <Card 
                 key={threat.id}
                 className={cn(
@@ -143,16 +192,16 @@ export const ThreatAnalysisPanel = ({ threats, onThreatSelect, selectedThreat, o
         <div className="p-4 border-t border-border">
           <div className="flex items-center justify-between text-sm">
             <span className="text-muted-foreground">
-              {threats.length} threats identified
+              {filteredThreats.length} of {threats.length} threats {selectedNodeId && !showAllThreats ? 'for component' : 'shown'}
             </span>
             <div className="flex gap-2">
               <Badge variant="outline" className="text-xs">
                 <span className="w-2 h-2 bg-threat-high rounded-full mr-1"></span>
-                {threats.filter(t => t.severity === "High" || t.severity === "Critical").length} High+
+                {filteredThreats.filter(t => t.severity === "High" || t.severity === "Critical").length} High+
               </Badge>
               <Badge variant="outline" className="text-xs">
                 <span className="w-2 h-2 bg-threat-medium rounded-full mr-1"></span>
-                {threats.filter(t => t.severity === "Medium").length} Medium
+                {filteredThreats.filter(t => t.severity === "Medium").length} Medium
               </Badge>
             </div>
           </div>

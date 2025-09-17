@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import {
   ReactFlow,
   Background,
@@ -12,11 +12,13 @@ import {
   Node,
   NodeTypes,
   EdgeTypes,
+  applyNodeChanges,
+  Panel,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Zap, Plus } from "lucide-react";
+import { Zap, Plus, Undo, Redo } from "lucide-react";
 import { DiagramNode, DiagramEdge } from "@/types/threat-model";
 import { ProcessNode } from "./nodes/ProcessNode";
 import { DataStoreNode } from "./nodes/DataStoreNode";
@@ -25,6 +27,8 @@ import { TrustBoundaryNode } from "./nodes/TrustBoundaryNode";
 import { NodeToolbar } from "./NodeToolbar";
 import CustomDataFlowEdge from "./edges/CustomDataFlowEdge";
 import { EdgePropertiesDialog } from "./EdgePropertiesDialog";
+import { nextDefaultName } from "@/utils/namingUtils";
+import { useUndoRedo } from "@/hooks/useUndoRedo";
 
 const nodeTypes: NodeTypes = {
   process: ProcessNode,
@@ -64,9 +68,28 @@ export const DiagramCanvas = ({
     open: boolean;
     edge: DiagramEdge | null;
   }>({ open: false, edge: null });
+  const [selectedNodes, setSelectedNodes] = useState<string[]>([]);
+  const rfInstance = useRef<any>(null);
+
+  const { 
+    currentState, 
+    pushHistory, 
+    undo, 
+    redo, 
+    canUndo, 
+    canRedo 
+  } = useUndoRedo({ 
+    nodes: [], 
+    edges: [] 
+  });
 
   const onConnect = useCallback(
     (params: Connection) => {
+      if (!params.source || !params.target) return;
+
+      // Push current state to history before making changes
+      pushHistory({ nodes, edges });
+
       const newEdge: Edge = {
         ...params,
         id: `edge-${edgeIdCounter}`,
@@ -90,39 +113,66 @@ export const DiagramCanvas = ({
       };
       onEdgesChange([...edges, diagramEdge]);
     },
-    [setReactFlowEdges, edgeIdCounter, edges, onEdgesChange]
+    [setReactFlowEdges, edgeIdCounter, edges, nodes, onEdgesChange, pushHistory]
   );
 
-  const addNode = (type: DiagramNode["type"]) => {
+  const addNode = useCallback((type: DiagramNode["type"]) => {
+    // Push current state to history before making changes
+    pushHistory({ nodes, edges });
+
+    const position = { x: 100 + nodeIdCounter * 50, y: 100 + nodeIdCounter * 50 };
+    const existingNames = nodes
+      .filter(n => n.type === type)
+      .map(n => n.data.label);
+    
+    const label = nextDefaultName(existingNames, type);
+    
     const newNode: Node = {
       id: `${type}-${nodeIdCounter}`,
       type,
-      position: { x: 100 + nodeIdCounter * 50, y: 100 + nodeIdCounter * 50 },
+      position,
       data: { 
-        label: `${type.charAt(0).toUpperCase() + type.slice(1)} ${nodeIdCounter}`,
-        description: `New ${type} component`
+        label,
+        description: `Description for ${label}`
       },
     };
 
     setReactFlowNodes((nds) => nds.concat(newNode));
     setNodeIdCounter((counter) => counter + 1);
-  };
+
+    // Also update parent component
+    const diagramNode: DiagramNode = {
+      id: newNode.id,
+      type: newNode.type as DiagramNode["type"],
+      position: newNode.position,
+      data: newNode.data
+    };
+    onNodesChange([...nodes, diagramNode]);
+  }, [nodeIdCounter, nodes, edges, onNodesChange, pushHistory]);
 
   const handleNodesChange = useCallback((changes: any) => {
+    // Check if this is a position change (drag) to push to history
+    const hasPositionChange = changes.some((change: any) => change.type === 'position' && change.dragging === false);
+    if (hasPositionChange) {
+      pushHistory({ nodes, edges });
+    }
+
     onNodesChange_(changes);
+    
     // Convert React Flow nodes to our DiagramNode format
-    const updatedNodes: DiagramNode[] = reactFlowNodes.map(node => ({
+    const updatedReactFlowNodes = applyNodeChanges(changes, reactFlowNodes);
+    const updatedNodes: DiagramNode[] = updatedReactFlowNodes.map(node => ({
       id: node.id,
       type: node.type as DiagramNode["type"],
       position: node.position,
-      data: node.data
+      data: node.data as { label: string; description?: string }
     }));
     onNodesChange(updatedNodes);
-  }, [onNodesChange_, reactFlowNodes, onNodesChange]);
+  }, [onNodesChange_, reactFlowNodes, nodes, edges, onNodesChange, pushHistory]);
 
   const handleEdgesChange = useCallback((changes: any) => {
     onEdgesChange_(changes);
-    // Convert React Flow edges to our DiagramEdge format
+    // Sync with parent component
     const updatedEdges: DiagramEdge[] = reactFlowEdges.map(edge => ({
       id: edge.id,
       source: edge.source,
@@ -133,6 +183,17 @@ export const DiagramCanvas = ({
   }, [onEdgesChange_, reactFlowEdges, onEdgesChange]);
 
   const handleNodeClick = useCallback((event: React.MouseEvent, node: Node) => {
+    // Handle multi-selection with Ctrl/Cmd key
+    if (event.ctrlKey || event.metaKey) {
+      setSelectedNodes(prev => 
+        prev.includes(node.id) 
+          ? prev.filter(id => id !== node.id)
+          : [...prev, node.id]
+      );
+    } else {
+      setSelectedNodes([node.id]);
+    }
+
     onNodeSelect(node.id === selectedNodeId ? null : node.id);
   }, [selectedNodeId, onNodeSelect]);
 
@@ -147,6 +208,9 @@ export const DiagramCanvas = ({
   }, []);
 
   const handleEdgePropertiesSave = useCallback((updatedEdge: DiagramEdge) => {
+    // Push current state to history before making changes
+    pushHistory({ nodes, edges });
+
     // Update ReactFlow edges
     setReactFlowEdges(edges => 
       edges.map(edge => 
@@ -161,7 +225,49 @@ export const DiagramCanvas = ({
       edge.id === updatedEdge.id ? updatedEdge : edge
     );
     onEdgesChange(updatedEdges);
-  }, [edges, onEdgesChange, setReactFlowEdges]);
+  }, [edges, nodes, onEdgesChange, setReactFlowEdges, pushHistory]);
+
+  // Keyboard shortcuts handler
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      // Undo/Redo
+      if ((event.ctrlKey || event.metaKey) && event.key === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        const previousState = undo();
+        if (previousState) {
+          onNodesChange(previousState.nodes);
+          onEdgesChange(previousState.edges);
+        }
+      }
+      
+      if ((event.ctrlKey || event.metaKey) && (event.key === 'y' || (event.key === 'z' && event.shiftKey))) {
+        event.preventDefault();
+        const nextState = redo();
+        if (nextState) {
+          onNodesChange(nextState.nodes);
+          onEdgesChange(nextState.edges);
+        }
+      }
+
+      // Delete selected nodes/edges
+      if ((event.key === 'Delete' || event.key === 'Backspace') && selectedNodes.length > 0) {
+        event.preventDefault();
+        pushHistory({ nodes, edges });
+        
+        const remainingNodes = nodes.filter(node => !selectedNodes.includes(node.id));
+        const remainingEdges = edges.filter(edge => 
+          !selectedNodes.includes(edge.source) && !selectedNodes.includes(edge.target)
+        );
+        
+        onNodesChange(remainingNodes);
+        onEdgesChange(remainingEdges);
+        setSelectedNodes([]);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [undo, redo, selectedNodes, nodes, edges, onNodesChange, onEdgesChange, pushHistory]);
 
   return (
     <div className="h-full bg-background relative">
@@ -169,17 +275,6 @@ export const DiagramCanvas = ({
         <Card className="p-4 bg-card/95 backdrop-blur-sm border-border">
           <NodeToolbar onAddNode={addNode} />
         </Card>
-      </div>
-
-      <div className="absolute top-4 right-4 z-10">
-        <Button 
-          onClick={onGenerateThreats}
-          className="bg-gradient-primary hover:shadow-cyber transition-all duration-300"
-          disabled={reactFlowNodes.length === 0}
-        >
-          <Zap className="w-4 h-4 mr-2" />
-          Analyze Threats
-        </Button>
       </div>
 
       <ReactFlow
@@ -216,6 +311,51 @@ export const DiagramCanvas = ({
             }
           }}
         />
+        
+        <Panel position="top-right" className="space-x-2">
+          <Button
+            onClick={() => {
+              const previousState = undo();
+              if (previousState) {
+                onNodesChange(previousState.nodes);
+                onEdgesChange(previousState.edges);
+              }
+            }}
+            disabled={!canUndo}
+            variant="outline"
+            size="sm"
+            title="Undo (Ctrl+Z)"
+          >
+            <Undo className="w-4 h-4" />
+          </Button>
+          <Button
+            onClick={() => {
+              const nextState = redo();
+              if (nextState) {
+                onNodesChange(nextState.nodes);
+                onEdgesChange(nextState.edges);
+              }
+            }}
+            disabled={!canRedo}
+            variant="outline"
+            size="sm"
+            title="Redo (Ctrl+Y)"
+          >
+            <Redo className="w-4 h-4" />
+          </Button>
+          <Button 
+            onClick={onGenerateThreats}
+            className="bg-gradient-primary hover:shadow-cyber transition-all duration-300"
+            disabled={reactFlowNodes.length === 0}
+          >
+            <Zap className="w-4 h-4 mr-2" />
+            Analyze Threats
+          </Button>
+        </Panel>
+
+        <Panel position="bottom-left" className="text-xs text-muted-foreground bg-background/80 p-2 rounded">
+          <div>Shortcuts: Ctrl+Z (Undo) | Ctrl+Y (Redo) | Del (Delete) | Ctrl+Click (Multi-select)</div>
+        </Panel>
       </ReactFlow>
 
       {reactFlowNodes.length === 0 && (
@@ -233,6 +373,13 @@ export const DiagramCanvas = ({
           </div>
         </div>
       )}
+
+      <EdgePropertiesDialog
+        open={edgePropertiesDialog.open}
+        onOpenChange={(open) => setEdgePropertiesDialog(prev => ({ ...prev, open }))}
+        edge={edgePropertiesDialog.edge}
+        onSave={handleEdgePropertiesSave}
+      />
     </div>
   );
 };

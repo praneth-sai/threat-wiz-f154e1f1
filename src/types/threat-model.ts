@@ -5,6 +5,7 @@ export interface DiagramNode {
   data: {
     label: string;
     description?: string;
+    metadata?: any;
   };
 }
 
@@ -24,6 +25,8 @@ export interface DiagramEdge {
 }
 
 export interface ProjectDetails {
+  name?: string;
+  owner?: string;
   userStory?: string;
   architectureOverview?: string;
   scope?: string;
@@ -32,6 +35,9 @@ export interface ProjectDetails {
   jiraLink?: string;
   confluenceLink?: string;
   externalReferences?: string[];
+  confidentiality?: string;
+  stakeholders?: Stakeholder[];
+  tags?: string[];
 }
 
 export interface Stakeholder {

@@ -5,8 +5,11 @@ import { RiskCalculator } from "@/components/RiskCalculator";
 import { ExportPanel } from "@/components/ExportPanel";
 import { Header } from "@/components/Header";
 import { Sidebar } from "@/components/Sidebar";
+import { ProjectDetailsPanel } from "@/components/ProjectDetailsPanel";
+import { PropertiesPanel } from "@/components/PropertiesPanel";
+import { GameSession } from "@/components/GameSession";
 import { useToast } from "@/hooks/use-toast";
-import { ThreatModel, DiagramNode, DiagramEdge, ThreatSuggestion, RiskAssessment } from "@/types/threat-model";
+import { ThreatModel, DiagramNode, DiagramEdge, ThreatSuggestion, RiskAssessment, ProjectDetails } from "@/types/threat-model";
 
 const Index = () => {
   const { toast } = useToast();
@@ -21,7 +24,7 @@ const Index = () => {
     updatedAt: new Date()
   });
   
-  const [activePanel, setActivePanel] = useState<"threats" | "risk" | "export">("threats");
+  const [activePanel, setActivePanel] = useState<"project" | "threats" | "risk" | "export" | "properties" | "game">("project");
   const [selectedThreat, setSelectedThreat] = useState<ThreatSuggestion | null>(null);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
@@ -112,6 +115,59 @@ const Index = () => {
     });
   };
 
+  const handleProjectDetailsUpdate = (details: ProjectDetails) => {
+    setCurrentModel(prev => ({
+      ...prev,
+      projectDetails: details,
+      updatedAt: new Date()
+    }));
+    toast({
+      title: "Project Details Updated",
+      description: "Project information has been saved successfully",
+    });
+  };
+
+  const handleNodePropertiesUpdate = (nodeData: Partial<DiagramNode>) => {
+    if (!selectedNodeId) return;
+    
+    const updatedNodes = currentModel.nodes.map(node =>
+      node.id === selectedNodeId ? { ...node, ...nodeData } : node
+    );
+    
+    setCurrentModel(prev => ({
+      ...prev,
+      nodes: updatedNodes,
+      updatedAt: new Date()
+    }));
+    
+    toast({
+      title: "Component Updated",
+      description: "Component properties have been saved",
+    });
+  };
+
+  const handleNodeDelete = (nodeId: string) => {
+    const updatedNodes = currentModel.nodes.filter(node => node.id !== nodeId);
+    const updatedEdges = currentModel.edges.filter(edge => 
+      edge.source !== nodeId && edge.target !== nodeId
+    );
+    
+    setCurrentModel(prev => ({
+      ...prev,
+      nodes: updatedNodes,
+      edges: updatedEdges,
+      updatedAt: new Date()
+    }));
+    
+    setSelectedNodeId(null);
+    toast({
+      title: "Component Deleted",
+      description: "Component and its connections have been removed",
+    });
+  };
+
+  const selectedNode = currentModel.nodes.find(node => node.id === selectedNodeId);
+
   return (
     <div className="min-h-screen bg-background">
       <Header 
@@ -126,6 +182,7 @@ const Index = () => {
           onPanelChange={setActivePanel}
           threatCount={currentModel.threats.length}
           riskCount={currentModel.riskAssessments.length}
+          hasSelectedNode={!!selectedNodeId}
         />
         
         <main className="flex-1 flex">
@@ -141,7 +198,14 @@ const Index = () => {
             />
           </div>
           
-          <aside className="w-96 bg-card border-l border-border">
+          <aside className="w-96 bg-card border-l border-border overflow-y-auto">
+            {activePanel === "project" && (
+              <ProjectDetailsPanel
+                projectDetails={currentModel.projectDetails}
+                onSave={handleProjectDetailsUpdate}
+              />
+            )}
+            
             {activePanel === "threats" && (
               <ThreatAnalysisPanel
                 threats={currentModel.threats}
@@ -167,6 +231,26 @@ const Index = () => {
                 onUpdateThreatModel={(updates) => 
                   setCurrentModel(prev => ({ ...prev, ...updates }))
                 }
+              />
+            )}
+            
+            {activePanel === "properties" && (
+              <PropertiesPanel
+                selectedNode={selectedNode}
+                onSave={handleNodePropertiesUpdate}
+                onDelete={handleNodeDelete}
+              />
+            )}
+            
+            {activePanel === "game" && (
+              <GameSession
+                threatModel={currentModel}
+                onGameComplete={(results) => {
+                  toast({
+                    title: "Game Completed",
+                    description: `Found ${results.totalThreats} threats in ${results.sessionDuration} minutes`,
+                  });
+                }}
               />
             )}
           </aside>

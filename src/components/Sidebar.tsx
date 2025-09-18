@@ -1,23 +1,43 @@
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { AlertTriangle, Calculator, FileDown, Zap } from "lucide-react";
+import { Separator } from "@/components/ui/separator";
+import { Shield, AlertTriangle, Calculator, Download, FileText, Settings, Gamepad2, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface SidebarProps {
-  activePanel: "threats" | "risk" | "export";
-  onPanelChange: (panel: "threats" | "risk" | "export") => void;
+  activePanel: "project" | "threats" | "risk" | "export" | "properties" | "game";
+  onPanelChange: (panel: "project" | "threats" | "risk" | "export" | "properties" | "game") => void;
   threatCount: number;
   riskCount: number;
+  hasSelectedNode?: boolean;
 }
 
-export const Sidebar = ({ activePanel, onPanelChange, threatCount, riskCount }: SidebarProps) => {
+export const Sidebar = ({ 
+  activePanel, 
+  onPanelChange, 
+  threatCount, 
+  riskCount,
+  hasSelectedNode = false
+}: SidebarProps) => {
   return (
     <aside className="w-64 bg-card border-r border-border p-4">
       <div className="space-y-2">
         <div className="text-sm font-medium text-muted-foreground mb-4">
-          Analysis Panels
+          Threat Modeling
         </div>
         
+        <Button
+          variant={activePanel === "project" ? "default" : "ghost"}
+          className={cn(
+            "w-full justify-start gap-3",
+            activePanel === "project" && "bg-primary text-primary-foreground shadow-cyber"
+          )}
+          onClick={() => onPanelChange("project")}
+        >
+          <FileText className="w-4 h-4" />
+          Project Details
+        </Button>
+
         <Button
           variant={activePanel === "threats" ? "default" : "ghost"}
           className={cn(
@@ -27,7 +47,7 @@ export const Sidebar = ({ activePanel, onPanelChange, threatCount, riskCount }: 
           onClick={() => onPanelChange("threats")}
         >
           <AlertTriangle className="w-4 h-4" />
-          <span>Threat Analysis</span>
+          Threats
           {threatCount > 0 && (
             <Badge variant="secondary" className="ml-auto">
               {threatCount}
@@ -44,7 +64,7 @@ export const Sidebar = ({ activePanel, onPanelChange, threatCount, riskCount }: 
           onClick={() => onPanelChange("risk")}
         >
           <Calculator className="w-4 h-4" />
-          <span>Risk Calculator</span>
+          Risk Calculator
           {riskCount > 0 && (
             <Badge variant="secondary" className="ml-auto">
               {riskCount}
@@ -60,8 +80,40 @@ export const Sidebar = ({ activePanel, onPanelChange, threatCount, riskCount }: 
           )}
           onClick={() => onPanelChange("export")}
         >
-          <FileDown className="w-4 h-4" />
-          <span>Export Report</span>
+          <Download className="w-4 h-4" />
+          Export & Publish
+        </Button>
+
+        <Separator />
+
+        <Button
+          variant={activePanel === "properties" ? "default" : "ghost"}
+          onClick={() => onPanelChange("properties")}
+          className={cn(
+            "w-full justify-start gap-3",
+            activePanel === "properties" && "bg-primary text-primary-foreground shadow-cyber"
+          )}
+          disabled={!hasSelectedNode}
+        >
+          <Settings className="w-4 h-4" />
+          Properties
+          {hasSelectedNode && (
+            <Badge variant="secondary" className="ml-auto">
+              1
+            </Badge>
+          )}
+        </Button>
+
+        <Button
+          variant={activePanel === "game" ? "default" : "ghost"}
+          onClick={() => onPanelChange("game")}
+          className={cn(
+            "w-full justify-start gap-3",
+            activePanel === "game" && "bg-primary text-primary-foreground shadow-cyber"
+          )}
+        >
+          <Gamepad2 className="w-4 h-4" />
+          Game Mode
         </Button>
       </div>
 

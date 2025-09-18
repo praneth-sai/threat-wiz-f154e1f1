@@ -145,7 +145,7 @@ export const DiagramCanvas = ({
       id: newNode.id,
       type: newNode.type as DiagramNode["type"],
       position: newNode.position,
-      data: newNode.data
+      data: newNode.data as { label: string; description?: string }
     };
     onNodesChange([...nodes, diagramNode]);
   }, [nodeIdCounter, nodes, edges, onNodesChange, pushHistory]);
